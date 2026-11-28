@@ -51,6 +51,6 @@ npm run preview
 
 ## Landsat 1–3 MSS
 
-可分别从「影像档案」选择 Landsat 1、2、3 MSS，也可在「全部影像档案」中与后续影像一起浏览。日期、范围、整景云量和 USGS 场景编号来自 [Collection 2 Level-1 批量元数据](https://www.usgs.gov/landsat-missions/bulk-metadata-service)。按卫星、WRS 路径/行和拍摄日匹配 Google Cloud 公共镜像中的 Collection 1 红光波段，浏览器按字节范围读取已选 GeoTIFF，并使用影像内的坐标信息配准显示。影像呈灰度，60 米指产品像元间距。视野匹配使用 USGS 场景外接矩形，实际覆盖以影像为准。云量未知的 MSS 场景仍会保留。
+可分别从「影像档案」选择 Landsat 1、2、3 MSS，也可在「全部影像档案」中与后续影像一起浏览。日期、范围、整景云量和 USGS 场景编号来自 [Collection 2 Level-1 批量元数据](https://www.usgs.gov/landsat-missions/bulk-metadata-service)。按卫星、WRS 路径/行和拍摄日匹配 Google Cloud 公共镜像中的 Collection 1 红光波段，浏览器按字节范围读取已选 GeoTIFF，并使用影像内的坐标信息配准显示。影像呈灰度，60 米指产品像元间距。放大时保留原始像元边缘，超过原图比例会提示，并可一键回到原比例。视野匹配使用 USGS 场景外接矩形，实际覆盖以影像为准。云量未知的 MSS 场景仍会保留。
 
 站内索引只收录中国及周边区域内已匹配到公共 B5 资产的场景。完整档案见 [USGS Landsat 1–5 MSS](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-landsat-archives-landsat-1-5-multispectral-scanner)。仓库中的索引是元数据，GeoTIFF 不随站点发布。下载 USGS 的 `LANDSAT_MSS_C2_L1.csv.gz` 后，可在仓库根目录用 `python3 scripts/build-mss-index.py <CSV 路径>` 更新索引。

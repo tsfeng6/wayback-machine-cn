@@ -8,10 +8,11 @@ const usgsStac = usgs + 'stac-server/collections/landsat-c2l1/items/'
 export const earthExplorer = 'https://earthexplorer.usgs.gov/'
 export const archiveStart = '1960-01-01'
 export const coronaEnd = '1972-12-31'
+export const mssPixelSizeMeters = 60
 export const mssCatalogs = {
-  'landsat-mss-1': { name: 'Landsat 1 MSS', minDate: '1972-07-23', maxDate: '1978-01-08', resolution: '60 米' },
-  'landsat-mss-2': { name: 'Landsat 2 MSS', minDate: '1975-01-22', maxDate: '1982-02-25', resolution: '60 米' },
-  'landsat-mss-3': { name: 'Landsat 3 MSS', minDate: '1978-03-05', maxDate: '1983-09-07', resolution: '60 米' },
+  'landsat-mss-1': { name: 'Landsat 1 MSS', minDate: '1972-07-23', maxDate: '1978-01-08', resolution: mssPixelSizeMeters + ' 米' },
+  'landsat-mss-2': { name: 'Landsat 2 MSS', minDate: '1975-01-22', maxDate: '1982-02-25', resolution: mssPixelSizeMeters + ' 米' },
+  'landsat-mss-3': { name: 'Landsat 3 MSS', minDate: '1978-03-05', maxDate: '1983-09-07', resolution: mssPixelSizeMeters + ' 米' },
 } as const
 export type MssCollection = keyof typeof mssCatalogs
 export const catalogs = {

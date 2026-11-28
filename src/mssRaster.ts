@@ -28,6 +28,7 @@ export function createMssSource(id: string, sceneSignal: AbortSignal) {
       }),
     }],
     sourceOptions: { allowFullFile: false, cacheSize: 64 },
+    interpolate: false,
     wrapX: false,
     attributions: 'USGS / NASA Landsat MSS · Google Cloud Public Dataset',
   })

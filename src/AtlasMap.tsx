@@ -11,9 +11,9 @@ import VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
 import GeoJSON from 'ol/format/GeoJSON.js'
 import { defaults as defaultInteractions } from 'ol/interaction/defaults.js'
-import { fromLonLat, get as getProjection, toLonLat, transformExtent } from 'ol/proj.js'
+import { fromLonLat, get as getProjection, getPointResolution, toLonLat, transformExtent } from 'ol/proj.js'
 import { Stroke, Style } from 'ol/style.js'
-import { catalogs, isMssCollection, loadTileJson, requestError, type BBox, type Scene } from './catalog'
+import { catalogs, isMssCollection, loadTileJson, mssPixelSizeMeters, requestError, type BBox, type Scene } from './catalog'
 import { archiveLink, archiveTiles, type ArchiveExample } from './archive'
 import type { Viewport } from './viewport'
 import 'ol/ol.css'
@@ -261,6 +261,14 @@ export function AtlasMap({ scene, archive, onViewport }: Props) {
     if (view) view.animate({ zoom: view.getConstrainedZoom((view.getZoom() ?? 10) + delta), duration: motionDuration(200) })
   }
 
+  const view = map.current?.getView()
+  const center = view?.getCenter()
+  const resolution = view?.getResolution()
+  const nativeResolution = view && center
+    ? mssPixelSizeMeters / getPointResolution(view.getProjection(), 1, center, 'm')
+    : undefined
+  const enlargedMss = Boolean(scene && isMssCollection(scene.collection) &&
+    resolution && nativeResolution && resolution < nativeResolution * 0.99)
   const busy = tileState.startsWith('正在')
   return (
     <>
@@ -303,6 +311,12 @@ export function AtlasMap({ scene, archive, onViewport }: Props) {
         <input aria-label="影像透明度" type="range" min="0" max="100" value={100 - opacity} onChange={event => setOpacity(100 - Number(event.target.value))} />
         <output>{100 - opacity}%</output>
       </label>}
+      {enlargedMss && !tileState && !(baseError && baseVisible) && <div className="map-message">
+        <span>MSS {mssPixelSizeMeters} 米/像元 · 已超原图比例</span>
+        <button className="state-control" onClick={() => {
+          if (nativeResolution) view?.animate({ resolution: nativeResolution, duration: motionDuration(200) })
+        }}>回到原比例</button>
+      </div>}
       {(tileState || (baseError && baseVisible)) && <div className="map-message" role="status">
         {tileState || '底图部分瓦片未能加载。'}
         {tileState && !busy && <button className="state-control" onClick={() => setRetry(value => value + 1)}>重试影像</button>}
