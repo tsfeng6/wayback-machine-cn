@@ -201,6 +201,7 @@ select {
 .cloud-filter { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: .875rem; }
 .cloud-filter span { display: flex; align-items: center; gap: 8px; }
 .cloud-filter output { color: var(--md-primary); font-weight: 650; }
+.filter-note { margin-top: -12px; color: var(--md-on-surface-variant); font-size: .75rem; }
 .cloud-filter input { grid-column: 1 / -1; width: 100%; height: var(--md-target); }
 .archive { padding: 0 16px 8px; }
 .archive a { display: inline-flex; min-height: var(--md-target); align-items: center; gap: 6px; font-size: .8125rem; font-weight: 650; }

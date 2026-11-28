@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, ExternalLink, Globe2, Satellite, SlidersHorizontal } from 'lucide-react'
 import { AtlasMap } from './AtlasMap'
 import { archiveExamples } from './archive'
-import { archiveStart, catalogs, coronaEnd, earthExplorer, cloudLabel, itemUrl, loadPage, platformLabel, previewUrl, requestError, sceneKey, searchCursors, usgs, utcToday, type Cursor, type Filters, type Scene } from './catalog'
+import { archiveStart, catalogs, coronaEnd, earthExplorer, cloudLabel, isMssCollection, mssCatalogs, itemUrl, loadPage, platformLabel, previewUrl, requestError, sceneKey, searchCursors, usgs, utcToday, type Cursor, type Filters, type Scene } from './catalog'
 import { isLocalView, sameViewport, viewportLabel, type Viewport } from './viewport'
 
 function initialFilters(): Filters {
@@ -74,14 +74,15 @@ function SceneDetails({ scene }: { scene: Scene }) {
       <summary>当前影像 · {platformLabel(scene)}</summary>
       <dl>
         <div><dt>传感器平台</dt><dd>{platformLabel(scene)}</dd></div>
-        <div><dt>真彩色分辨率</dt><dd>{catalogs[scene.collection].resolution}</dd></div>
-        <div><dt>拍摄时间 UTC</dt><dd><time dateTime={properties.datetime}>{Number.isFinite(date.valueOf()) ? date.toISOString().slice(0, 19).replace('T', ' ') : properties.datetime}</time></dd></div>
+        <div><dt>{isMssCollection(scene.collection) ? '像元间距' : '真彩色分辨率'}</dt><dd>{catalogs[scene.collection].resolution}</dd></div>
+        {isMssCollection(scene.collection) && <div><dt>显示方式</dt><dd>红光波段灰度</dd></div>}
+        <div><dt>拍摄时间 UTC</dt><dd><time dateTime={properties.datetime}>{properties.datetime.length > 10 && Number.isFinite(date.valueOf()) ? date.toISOString().slice(0, 19).replace('T', ' ') : properties.datetime}</time></dd></div>
         <div><dt>整景云量</dt><dd>{cloudLabel(scene)}</dd></div>
         {footprintId && <div><dt>网格 / 轨道</dt><dd>{footprintId}</dd></div>}
       </dl>
       <p className="scene-id" title={scene.id}>{scene.id}</p>
       <div className="detail-links">
-        <a href={itemUrl(scene)} target="_blank" rel="noreferrer">STAC 元数据 <ExternalLink size={12} /></a>
+        <a href={itemUrl(scene)} target="_blank" rel="noreferrer">{isMssCollection(scene.collection) ? 'USGS 元数据' : 'STAC 元数据'} <ExternalLink size={12} /></a>
         {preview && <a href={preview} target="_blank" rel="noreferrer">整景预览 <ExternalLink size={12} /></a>}
       </div>
     </details>
@@ -112,7 +113,7 @@ export default function App() {
   const filterError = validDates ? '' : '请输入有效日期，开始日期须早于或等于结束日期。'
   const localView = Boolean(viewport && isLocalView(viewport))
   const place = viewport && localView ? viewportLabel(viewport) : ''
-  const minDate = filters.collection === 'sentinel-2-l2a' ? catalogs['sentinel-2-l2a'].minDate : catalogs['landsat-c2-l2'].minDate
+  const minDate = catalogs[filters.collection === 'all' ? 'landsat-mss-1' : filters.collection].minDate
   const archiveInRange = filters.collection === 'all' && validDates && filters.start <= coronaEnd
   const earlyOnly = validDates && filters.end < minDate
   const earlyScenes = archiveInRange && viewport && localView ? archiveExamples(filters, viewport.bounds) : []
@@ -228,6 +229,7 @@ export default function App() {
                   setFilters(previous => ({ ...previous, collection }))
                 }}>
                   <option value="all">全部影像档案</option>
+                  {Object.entries(mssCatalogs).map(([key, catalog]) => <option key={key} value={key}>{catalog.name}</option>)}
                   <option value="landsat-c2-l2">Landsat Collection 2 Level-2</option>
                   <option value="sentinel-2-l2a">Sentinel-2 L2A</option>
                 </select>
@@ -265,6 +267,8 @@ export default function App() {
                     setFilters(previous => ({ ...previous, cloud }))
                   }} />
               </label>
+              {(filters.collection === 'all' || isMssCollection(filters.collection)) && filters.cloud < 100 &&
+                <p className="filter-note">保留云量未知的早期 MSS 影像</p>}
               <label className="outlined-field">
                 <span className="outlined-field-label">排序</span>
                 <select value={filters.order} onChange={event => {

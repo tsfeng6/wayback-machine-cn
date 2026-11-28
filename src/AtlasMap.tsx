@@ -4,6 +4,8 @@ import Map from 'ol/Map.js'
 import View from 'ol/View.js'
 import { Attribution, ScaleLine } from 'ol/control.js'
 import TileLayer from 'ol/layer/Tile.js'
+import type WebGLTileLayer from 'ol/layer/WebGLTile.js'
+import type TileSource from 'ol/source/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
@@ -11,7 +13,7 @@ import GeoJSON from 'ol/format/GeoJSON.js'
 import { defaults as defaultInteractions } from 'ol/interaction/defaults.js'
 import { fromLonLat, get as getProjection, toLonLat, transformExtent } from 'ol/proj.js'
 import { Stroke, Style } from 'ol/style.js'
-import { catalogs, loadTileJson, requestError, type BBox, type Scene } from './catalog'
+import { catalogs, isMssCollection, loadTileJson, requestError, type BBox, type Scene } from './catalog'
 import type { Viewport } from './viewport'
 import 'ol/ol.css'
 
@@ -41,6 +43,7 @@ export function AtlasMap({ scene, onViewport }: Props) {
   const target = useRef<HTMLDivElement>(null)
   const map = useRef<Map>(null)
   const imagery = useRef<TileLayer<XYZ>>(null)
+  const mssImagery = useRef<WebGLTileLayer>(null)
   const footprints = useRef<VectorSource>(null)
   const base = useRef<TileLayer<XYZ>>(null)
   const [baseVisible, setBaseVisible] = useState(true)
@@ -101,13 +104,21 @@ export function AtlasMap({ scene, onViewport }: Props) {
       observer.disconnect()
       instance.un('moveend', report)
       instance.getView().un('change:resolution', updateZoom)
+      if (mssImagery.current) {
+        instance.removeLayer(mssImagery.current)
+        mssImagery.current.dispose()
+        mssImagery.current = null
+      }
       instance.dispose()
       map.current = null
     }
   }, [onViewport])
 
   useEffect(() => { base.current?.setVisible(baseVisible) }, [baseVisible])
-  useEffect(() => { imagery.current?.setOpacity(opacity / 100) }, [opacity])
+  useEffect(() => {
+    imagery.current?.setOpacity(opacity / 100)
+    mssImagery.current?.setOpacity(opacity / 100)
+  }, [opacity])
 
   useEffect(() => {
     const layer = imagery.current
@@ -115,6 +126,8 @@ export function AtlasMap({ scene, onViewport }: Props) {
     if (!layer || !source) return
     layer.setSource(null)
     layer.setExtent(undefined)
+    mssImagery.current?.setSource(null)
+    mssImagery.current?.setVisible(false)
     source.clear()
     setTileState('')
     if (!scene) return
@@ -133,9 +146,56 @@ export function AtlasMap({ scene, onViewport }: Props) {
     }
 
     const controller = new AbortController()
+    const { signal } = controller
+    const fail = (error: unknown) => {
+      if (!signal.aborted) setTileState(requestError(error))
+    }
+    const trackTiles = (tiles: TileSource) => {
+      let pending = 0
+      let failed = 0
+      tiles.on('tileloadstart', () => {
+        if (signal.aborted) return
+        pending++
+        setTileState('正在加载影像瓦片…')
+      })
+      const finish = (error: boolean) => {
+        if (signal.aborted) return
+        pending = Math.max(0, pending - 1)
+        if (error) failed++
+        if (!pending) {
+          setTileState(failed ? '部分瓦片未能加载。' : '')
+          failed = 0
+        }
+      }
+      tiles.on('tileloadend', () => finish(false))
+      tiles.on('tileloaderror', () => finish(true))
+    }
+
+    if (isMssCollection(scene.collection)) {
+      setTileState('正在读取 MSS 影像…')
+      void import('./mssRaster').then(async ({ createMssLayer, createMssSource, waitForMssSource }) => {
+        signal.throwIfAborted()
+        const instance = map.current
+        if (!instance) return
+        const raster = createMssSource(scene.id, signal)
+        await waitForMssSource(raster, AbortSignal.any([signal, AbortSignal.timeout(35000)]))
+        signal.throwIfAborted()
+        if (!mssImagery.current) {
+          mssImagery.current = createMssLayer()
+          instance.getLayers().insertAt(2, mssImagery.current)
+        }
+        trackTiles(raster)
+        mssImagery.current.setOpacity(layer.getOpacity())
+        mssImagery.current.setSource(raster)
+        mssImagery.current.setVisible(true)
+        setTileState('')
+      }).catch(fail)
+      return () => controller.abort()
+    }
+
     setTileState('正在请求影像瓦片…')
-    loadTileJson(scene, controller.signal).then(tileJson => {
-      if (controller.signal.aborted) return
+    loadTileJson(scene, signal).then(tileJson => {
+      if (signal.aborted) return
       const tiles = new XYZ({
         urls: tileJson.tiles,
         minZoom: tileJson.minzoom ?? 0,
@@ -146,29 +206,10 @@ export function AtlasMap({ scene, onViewport }: Props) {
           ? 'Contains modified Copernicus Sentinel data ' + scene.properties.datetime.slice(0, 4)
           : catalogs['landsat-c2-l2'].credit) + ' · Microsoft Planetary Computer',
       })
-      let pending = 0
-      let failed = 0
-      tiles.on('tileloadstart', () => {
-        if (controller.signal.aborted) return
-        pending++
-        setTileState('正在加载影像瓦片…')
-      })
-      const finish = (error: boolean) => {
-        if (controller.signal.aborted) return
-        pending = Math.max(0, pending - 1)
-        if (error) failed++
-        if (!pending) {
-          setTileState(failed ? '部分瓦片未能加载。' : '')
-          failed = 0
-        }
-      }
-      tiles.on('tileloadend', () => finish(false))
-      tiles.on('tileloaderror', () => finish(true))
+      trackTiles(tiles)
       layer.setSource(tiles)
       setTileState('')
-    }).catch(error => {
-      if (!controller.signal.aborted) setTileState(requestError(error))
-    })
+    }).catch(fail)
     return () => controller.abort()
   }, [scene, retry])
 
@@ -181,7 +222,12 @@ export function AtlasMap({ scene, onViewport }: Props) {
   }
 
   function fitScene() {
-    const extent = imagery.current?.getExtent()
+    const raster = mssImagery.current?.getSource()
+    const rasterProjection = raster?.getProjection()
+    const rasterExtent = raster?.getTileGrid()?.getExtent()
+    const extent = rasterExtent && rasterProjection
+      ? transformExtent(rasterExtent, rasterProjection, 'EPSG:3857')
+      : imagery.current?.getExtent()
     if (extent?.every(Number.isFinite)) {
       map.current?.getView().fit(extent, { padding: [85, 44, 150, 44], maxZoom: 15, duration: motionDuration(330) })
     }

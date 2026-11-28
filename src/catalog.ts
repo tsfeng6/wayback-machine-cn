@@ -4,15 +4,27 @@ export const host = 'https://planetarycomputer.microsoft.com'
 const stac = host + '/api/stac/v1'
 const data = host + '/api/data/v1'
 export const usgs = 'https://landsatlook.usgs.gov/'
+const usgsStac = usgs + 'stac-server/collections/landsat-c2l1/items/'
 export const earthExplorer = 'https://earthexplorer.usgs.gov/'
 export const archiveStart = '1960-01-01'
 export const coronaEnd = '1972-12-31'
+export const mssCatalogs = {
+  'landsat-mss-1': { name: 'Landsat 1 MSS', minDate: '1972-07-23', maxDate: '1978-01-08', resolution: '60 米' },
+  'landsat-mss-2': { name: 'Landsat 2 MSS', minDate: '1975-01-22', maxDate: '1982-02-25', resolution: '60 米' },
+  'landsat-mss-3': { name: 'Landsat 3 MSS', minDate: '1978-03-05', maxDate: '1983-09-07', resolution: '60 米' },
+} as const
+export type MssCollection = keyof typeof mssCatalogs
 export const catalogs = {
+  ...mssCatalogs,
   'landsat-c2-l2': { name: 'Landsat', minDate: '1982-08-22', resolution: '30 米', credit: 'Landsat imagery courtesy of the U.S. Geological Survey' },
   'sentinel-2-l2a': { name: 'Sentinel-2', minDate: '2015-06-27', resolution: '10 米' },
 } as const
 export type Collection = keyof typeof catalogs
 export const collections = Object.keys(catalogs) as Collection[]
+export function isMssCollection(collection: Collection): collection is MssCollection {
+  return Object.hasOwn(mssCatalogs, collection)
+}
+
 export type BBox = [number, number, number, number]
 export type Filters = { collection: Collection | 'all'; start: string; end: string; cloud: number; order: 'newest' | 'oldest' }
 
@@ -31,9 +43,11 @@ export type Scene = {
     's2:mgrs_tile'?: string
   }
   assets: Record<string, Asset | undefined>
+  mssMetadataId?: string
 }
 type ScenePage = { features: Scene[]; links?: { rel: string; href: string; method?: string }[] }
-export type Cursor = { collection: Collection; url: string; cloud: number }
+export type MssCursor = { collection: MssCollection; bounds: BBox; filters: Filters; offset: number }
+export type Cursor = { collection: Exclude<Collection, MssCollection>; url: string; cloud: number } | MssCursor
 export type TileJson = { tiles: string[]; minzoom?: number; maxzoom?: number }
 
 export function utcToday() {
@@ -42,7 +56,13 @@ export function utcToday() {
 
 export function searchCursors(filters: Filters, bbox: BBox): Cursor[] {
   const chosen = filters.collection === 'all' ? collections : [filters.collection]
-  return chosen.filter(collection => filters.end >= catalogs[collection].minDate).map(collection => {
+  const cursors: Cursor[] = []
+  for (const collection of chosen) {
+    if (filters.end < catalogs[collection].minDate) continue
+    if (isMssCollection(collection)) {
+      if (filters.start <= mssCatalogs[collection].maxDate) cursors.push({ collection, bounds: bbox, filters, offset: 0 })
+      continue
+    }
     const parameters = new URLSearchParams({
       collections: collection,
       bbox: bbox.map(value => value.toFixed(5)).join(','),
@@ -55,8 +75,9 @@ export function searchCursors(filters: Filters, bbox: BBox): Cursor[] {
       parameters.set('filter-lang', 'cql2-text')
       parameters.set('filter', 'eo:cloud_cover <= ' + filters.cloud)
     }
-    return { collection, url: stac + '/search?' + parameters, cloud: filters.cloud }
-  })
+    cursors.push({ collection, url: stac + '/search?' + parameters, cloud: filters.cloud })
+  }
+  return cursors
 }
 
 function trustedUrl(href: string | undefined, prefix: string) {
@@ -87,7 +108,11 @@ export function requestError(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请重试。'
 }
 
-export async function loadPage(cursor: Cursor, signal: AbortSignal) {
+export async function loadPage(cursor: Cursor, signal: AbortSignal): Promise<{ scenes: Scene[]; cursor?: Cursor }> {
+  if ('bounds' in cursor) {
+    const { loadMssPage } = await import('./mss')
+    return loadMssPage(cursor, signal)
+  }
   const page = await getJson<ScenePage>(cursor.url, signal)
   if (!Array.isArray(page.features)) throw new Error('影像目录返回的数据格式有误。')
   const link = page.links?.find(link => link.rel === 'next' && (!link.method || link.method === 'GET'))
@@ -107,6 +132,7 @@ export function sceneKey(scene: Scene) {
 }
 
 export function itemUrl(scene: Scene) {
+  if (isMssCollection(scene.collection)) return scene.mssMetadataId ? usgsStac + encodeURIComponent(scene.mssMetadataId) : earthExplorer
   return stac + '/collections/' + scene.collection + '/items/' + encodeURIComponent(scene.id)
 }
 
