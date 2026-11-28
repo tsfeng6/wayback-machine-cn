@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, ExternalLink, Globe2, Satellite, SlidersHorizontal } from 'lucide-react'
 import { AtlasMap } from './AtlasMap'
-import { archiveExamples } from './archive'
+import { archiveExamples, archiveLink, type ArchiveExample } from './archive'
 import { catalogs, coronaEnd, earthExplorer, cloudLabel, isMssCollection, mssCatalogs, itemUrl,
   platformLabel, previewUrl, requestError, usgs, utcToday, type Filters, type Scene } from './catalog'
 import { firstYear, initialPeriod, loadSeason, meetsViewport, seasonDates, seasonNames, type SeasonSelection } from './seasons'
@@ -74,6 +74,11 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false)
   const today = utcToday()
   const [period, setPeriod] = useState(() => initialPeriod(today))
+  const [activeArchive, setActiveArchive] = useState<ArchiveExample>()
+  function changePeriod(next: SeasonSelection) {
+    setActiveArchive(undefined)
+    setPeriod(next)
+  }
   const [collection, setCollection] = useState<Filters['collection']>('all')
   const [cloud, setCloud] = useState(30)
   const [viewport, setViewport] = useState<Viewport>()
@@ -152,7 +157,10 @@ export default function App() {
             <div className="filters">
               <label className="outlined-field">
                 <span className="outlined-field-label">影像档案</span>
-                <select value={collection} onChange={event => setCollection(event.currentTarget.value as Filters['collection'])}>
+                <select value={collection} onChange={event => {
+                  setActiveArchive(undefined)
+                  setCollection(event.currentTarget.value as Filters['collection'])
+                }}>
                   <option value="all">全部影像档案</option>
                   {Object.entries(mssCatalogs).map(([key, catalog]) => <option key={key} value={key}>{catalog.name}</option>)}
                   <option value="landsat-c2-l2">Landsat Collection 2 Level-2</option>
@@ -172,13 +180,18 @@ export default function App() {
             {archiveInRange && <div className="archive">
               <a href={earthExplorer} target="_blank" rel="noreferrer">1960–1972 解密影像档案 <ExternalLink size={12} /></a>
               {earlyScenes.length > 0 && <ul aria-label="当前视野的外部解密影像样景">
-                {earlyScenes.map(example => <li key={example.href}>
-                  <a href={example.href} target="_blank" rel="noreferrer">
-                    <time dateTime={example.date}>{example.date}</time> {example.place} <ExternalLink size={12} />
-                  </a>
+                {earlyScenes.map(example => <li key={example.listingId}>
+                  <button type="button" className="archive-preview state-control" onClick={() => {
+                    setActiveArchive(example)
+                    setPanelOpen(false)
+                    panelToggle.current?.focus()
+                  }}>
+                    <time dateTime={example.date}>{example.date}</time> {example.place} · 在地图查看
+                  </button>
+                  <a className="archive-source-link" aria-label={example.place + '来源档案'} href={archiveLink(example)} target="_blank" rel="noreferrer"><ExternalLink size={14} /></a>
                 </li>)}
               </ul>}
-              {earlyOnly && <p>该季早于站内 Landsat 档案。解密样景可在外部地图查看。</p>}
+              {earlyOnly && <p>该季早于站内 Landsat 档案。已配准的解密样景可单独预览。</p>}
             </div>}
 
             <section className="result-panel" aria-label="季节影像" aria-busy={pending}>
@@ -206,9 +219,13 @@ export default function App() {
         </div>
 
         <section className="map-shell" aria-label="历史地图与时间轴">
-          <AtlasMap scene={selected} onViewport={onViewport} />
-          <Timeline period={period} lastYear={Number(today.slice(0, 4))} onChange={setPeriod}
-            status={status} scene={selected} />
+          <AtlasMap scene={activeArchive ? undefined : selected} archive={activeArchive} onViewport={onViewport} />
+          {activeArchive && <div className="archive-banner">
+            <span>档案 · {activeArchive.place} <time dateTime={activeArchive.date}>{activeArchive.date}</time></span>
+            <button className="state-control" onClick={() => setActiveArchive(undefined)}>返回季节影像</button>
+          </div>}
+          <Timeline period={period} lastYear={Number(today.slice(0, 4))} onChange={changePeriod}
+            status={activeArchive ? '档案预览中' : status} scene={activeArchive ? undefined : selected} />
         </section>
       </main>
     </div>

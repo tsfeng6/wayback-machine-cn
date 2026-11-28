@@ -14,6 +14,7 @@ import { defaults as defaultInteractions } from 'ol/interaction/defaults.js'
 import { fromLonLat, get as getProjection, toLonLat, transformExtent } from 'ol/proj.js'
 import { Stroke, Style } from 'ol/style.js'
 import { catalogs, isMssCollection, loadTileJson, requestError, type BBox, type Scene } from './catalog'
+import { archiveLink, archiveTiles, type ArchiveExample } from './archive'
 import type { Viewport } from './viewport'
 import 'ol/ol.css'
 
@@ -28,6 +29,7 @@ const locations = [
 
 type Props = {
   scene: Scene | undefined
+  archive?: ArchiveExample
   onViewport: (viewport: Viewport) => void
 }
 
@@ -39,7 +41,7 @@ function currentBbox(map: Map): BBox {
   ]
 }
 
-export function AtlasMap({ scene, onViewport }: Props) {
+export function AtlasMap({ scene, archive, onViewport }: Props) {
   const target = useRef<HTMLDivElement>(null)
   const map = useRef<Map>(null)
   const imagery = useRef<TileLayer<XYZ>>(null)
@@ -130,18 +132,18 @@ export function AtlasMap({ scene, onViewport }: Props) {
     mssImagery.current?.setVisible(false)
     source.clear()
     setTileState('')
-    if (!scene) return
+    if (!scene && !archive) return
 
-    const geometry = scene.geometry
+    const geometry = scene?.geometry
       ? new GeoJSON().readGeometry(scene.geometry, { featureProjection: 'EPSG:3857' })
       : undefined
     if (geometry) {
       source.addFeatures(new GeoJSON().readFeatures(
-        { type: 'Feature', geometry: scene.geometry, properties: {} },
+        { type: 'Feature', geometry: scene?.geometry, properties: {} },
         { featureProjection: 'EPSG:3857' },
       ))
       layer.setExtent(geometry.getExtent())
-    } else if (scene.bbox?.length === 4) {
+    } else if (scene?.bbox?.length === 4) {
       layer.setExtent(transformExtent(scene.bbox, 'EPSG:4326', 'EPSG:3857'))
     }
 
@@ -171,6 +173,27 @@ export function AtlasMap({ scene, onViewport }: Props) {
       tiles.on('tileloaderror', () => finish(true))
     }
 
+    if (archive) {
+      const extent = transformExtent(archive.bounds, 'EPSG:4326', 'EPSG:3857')
+      layer.setExtent(extent)
+      map.current?.getView().fit(extent, { padding: [85, 44, 120, 44], maxZoom: 14, duration: motionDuration(330) })
+      setTileState('正在加载档案影像…')
+      archiveTiles(archive, signal).then(({ url, minZoom }) => {
+        if (signal.aborted) return
+        const tiles = new XYZ({
+          url, minZoom, maxZoom: 18, crossOrigin: 'anonymous', wrapX: false,
+          attributions: 'USGS / NARA · <a href="' + archiveLink(archive) +
+            '" target="_blank" rel="noopener noreferrer">SpaceFromSpace</a> · Soar · ' +
+            '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>',
+        })
+        trackTiles(tiles)
+        layer.setSource(tiles)
+        setTileState('')
+      }).catch(fail)
+      return () => controller.abort()
+    }
+
+    if (!scene) return
     if (isMssCollection(scene.collection)) {
       setTileState('正在读取 MSS 影像…')
       void import('./mssRaster').then(async ({ createMssLayer, createMssSource, waitForMssSource }) => {
@@ -211,7 +234,7 @@ export function AtlasMap({ scene, onViewport }: Props) {
       setTileState('')
     }).catch(fail)
     return () => controller.abort()
-  }, [scene, retry])
+  }, [scene, archive, retry])
 
   function motionDuration(duration: number) {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration
@@ -271,11 +294,11 @@ export function AtlasMap({ scene, onViewport }: Props) {
           <button className="state-control" title="缩小" aria-label="缩小" onClick={() => changeZoom(-1)}><Minus size={18} /></button>
         </div>
         <div className="map-controls">
-          <button className="state-control" title="定位到影像" aria-label="定位到影像" onClick={fitScene} disabled={!scene?.geometry && !scene?.bbox}><Scan size={18} /></button>
+          <button className="state-control" title="定位到影像" aria-label="定位到影像" onClick={fitScene} disabled={!archive && !scene?.geometry && !scene?.bbox}><Scan size={18} /></button>
           <button className="state-control" title="切换底图" aria-label="切换底图" aria-pressed={baseVisible} onClick={() => setBaseVisible(value => !value)}><Layers size={18} /></button>
         </div>
       </div>
-      {scene && <label className="map-opacity">
+      {(scene || archive) && <label className="map-opacity">
         <Sun size={15} aria-hidden="true" />
         <input aria-label="影像透明度" type="range" min="0" max="100" value={100 - opacity} onChange={event => setOpacity(100 - Number(event.target.value))} />
         <output>{100 - opacity}%</output>

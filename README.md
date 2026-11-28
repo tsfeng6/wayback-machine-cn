@@ -45,9 +45,9 @@ npm run preview
 
 城镇名称来自 [Natural Earth 公共领域地点数据](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/)，以地图中心附近的地点提示位置。数据库未收录的小地名显示「当前区域」，影像仍按实际视野检索。
 
-[USGS Declassified Satellite Imagery 1](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-declassified-data-declassified-satellite-imagery-1?qt-science_center_objects=0) 涵盖 1960–1972 年 CORONA 等解密档案。该集合使用的是 [EarthExplorer](https://earthexplorer.usgs.gov/) 中的 Declass 1 目录，本页单独提供入口。NASA CMR 的两个 CORONA 集合记录存在，抽测公开粒度检索均为零，未验证到可直接用于中国地图叠加的 1960 年公开瓦片。年份可从 1960 年选择，站内 Landsat 影像最早始于 1972 年。早于该时段的已知样景可在外部档案查看。站内可叠加数据的实际起点取决于目录和视野。
+[USGS Declassified Satellite Imagery 1](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-declassified-data-declassified-satellite-imagery-1?qt-science_center_objects=0) 涵盖 1960–1972 年 CORONA 等解密档案。该集合使用的是 [EarthExplorer](https://earthexplorer.usgs.gov/) 中的 Declass 1 目录，本页单独提供入口。NASA CMR 的两个 CORONA 集合记录存在，抽测公开粒度检索均为零，未验证到可直接用于中国地图叠加的 1960 年公开瓦片。年份可从 1960 年选择，站内 Landsat 影像最早始于 1972 年。早于该时段的部分已知样景可在地图中预览。站内可叠加数据的实际起点取决于目录和视野。
 
-「解密影像档案」中的少量区域样景来自 [SpaceFromSpace 公开地图索引](https://spacefromspace.com/declassified-map-search/)，例如 1961-12-12 罗布泊和 1967-09-20 北京。按日期和视野自动匹配，点击后在来源网站查看。
+「解密影像档案」中的少量区域样景来自 [SpaceFromSpace 公开地图索引](https://spacefromspace.com/declassified-map-search/)，例如 1961-12-12 罗布泊和 1967-09-20 北京。按年份和视野匹配。点击「在地图查看」叠加档案预览，保留原拍摄日期和外部来源链接，返回季节影像后继续按夏冬浏览。配准由 SpaceFromSpace 完成，授权为 CC BY 4.0，瓦片由 Soar 的公共图层提供。站内目前有四个已接入样景。
 
 ## Landsat 1–3 MSS
 
