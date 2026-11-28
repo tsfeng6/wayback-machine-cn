@@ -4,6 +4,9 @@ export const host = 'https://planetarycomputer.microsoft.com'
 const stac = host + '/api/stac/v1'
 const data = host + '/api/data/v1'
 export const usgs = 'https://landsatlook.usgs.gov/'
+export const earthExplorer = 'https://earthexplorer.usgs.gov/'
+export const archiveStart = '1960-01-01'
+export const coronaEnd = '1972-12-31'
 export const catalogs = {
   'landsat-c2-l2': { name: 'Landsat', minDate: '1982-08-22', resolution: '30 米', credit: 'Landsat imagery courtesy of the U.S. Geological Survey' },
   'sentinel-2-l2a': { name: 'Sentinel-2', minDate: '2015-06-27', resolution: '10 米' },
@@ -11,7 +14,7 @@ export const catalogs = {
 export type Collection = keyof typeof catalogs
 export const collections = Object.keys(catalogs) as Collection[]
 export type BBox = [number, number, number, number]
-export type Filters = { collection: Collection | 'all'; start: string; end: string; cloud: number }
+export type Filters = { collection: Collection | 'all'; start: string; end: string; cloud: number; order: 'newest' | 'oldest' }
 
 type Asset = { href: string }
 export type Scene = {
@@ -39,13 +42,14 @@ export function utcToday() {
 
 export function searchCursors(filters: Filters, bbox: BBox): Cursor[] {
   const chosen = filters.collection === 'all' ? collections : [filters.collection]
-  return chosen.map(collection => {
+  return chosen.filter(collection => filters.end >= catalogs[collection].minDate).map(collection => {
     const parameters = new URLSearchParams({
       collections: collection,
       bbox: bbox.map(value => value.toFixed(5)).join(','),
-      datetime: filters.start + 'T00:00:00Z/' + filters.end + 'T23:59:59.999Z',
+      datetime: (filters.start < catalogs[collection].minDate ? catalogs[collection].minDate : filters.start) +
+        'T00:00:00Z/' + filters.end + 'T23:59:59.999Z',
       limit: '24',
-      sortby: '-properties.datetime',
+      sortby: (filters.order === 'oldest' ? '+' : '-') + 'properties.datetime',
     })
     if (filters.cloud < 100) {
       parameters.set('filter-lang', 'cql2-text')

@@ -8,9 +8,11 @@ import VectorLayer from 'ol/layer/Vector.js'
 import VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
 import GeoJSON from 'ol/format/GeoJSON.js'
-import { fromLonLat, get as getProjection, transformExtent } from 'ol/proj.js'
+import { defaults as defaultInteractions } from 'ol/interaction/defaults.js'
+import { fromLonLat, get as getProjection, toLonLat, transformExtent } from 'ol/proj.js'
 import { Stroke, Style } from 'ol/style.js'
 import { catalogs, loadTileJson, requestError, type BBox, type Scene } from './catalog'
+import type { Viewport } from './viewport'
 import 'ol/ol.css'
 
 const beijing = [116.40, 39.91]
@@ -24,7 +26,7 @@ const locations = [
 
 type Props = {
   scene: Scene | undefined
-  onBounds: (bounds: BBox) => void
+  onViewport: (viewport: Viewport) => void
 }
 
 function currentBbox(map: Map): BBox {
@@ -35,7 +37,7 @@ function currentBbox(map: Map): BBox {
   ]
 }
 
-export function AtlasMap({ scene, onBounds }: Props) {
+export function AtlasMap({ scene, onViewport }: Props) {
   const target = useRef<HTMLDivElement>(null)
   const map = useRef<Map>(null)
   const imagery = useRef<TileLayer<XYZ>>(null)
@@ -43,6 +45,7 @@ export function AtlasMap({ scene, onBounds }: Props) {
   const base = useRef<TileLayer<XYZ>>(null)
   const [baseVisible, setBaseVisible] = useState(true)
   const [opacity, setOpacity] = useState(100)
+  const [zoom, setZoom] = useState(10)
   const [tileState, setTileState] = useState('')
   const [retry, setRetry] = useState(0)
   const [baseError, setBaseError] = useState(false)
@@ -71,6 +74,7 @@ export function AtlasMap({ scene, onBounds }: Props) {
       target: target.current,
       layers: [base.current, imagery.current, outline],
       controls: [new Attribution({ collapsible: false }), new ScaleLine()],
+      interactions: defaultInteractions({ mouseWheelZoom: true, pinchZoom: true, pinchRotate: false }),
       view: new View({
         center: fromLonLat(beijing), zoom: 10, minZoom: 3, maxZoom: 19,
         enableRotation: false, extent: getProjection('EPSG:3857')?.getExtent(),
@@ -81,9 +85,12 @@ export function AtlasMap({ scene, onBounds }: Props) {
       const size = instance.getSize()
       const center = instance.getView().getCenter()
       if (!center || !size?.every(Boolean)) return
-      onBounds(currentBbox(instance))
+      const [longitude, latitude] = toLonLat(center)
+      onViewport({ bounds: currentBbox(instance), longitude, latitude })
     }
+    const updateZoom = () => setZoom(instance.getView().getZoom() ?? 10)
     instance.on('moveend', report)
+    instance.getView().on('change:resolution', updateZoom)
     const observer = new ResizeObserver(() => {
       instance.updateSize()
       report()
@@ -93,10 +100,11 @@ export function AtlasMap({ scene, onBounds }: Props) {
     return () => {
       observer.disconnect()
       instance.un('moveend', report)
+      instance.getView().un('change:resolution', updateZoom)
       instance.dispose()
       map.current = null
     }
-  }, [onBounds])
+  }, [onViewport])
 
   useEffect(() => { base.current?.setVisible(baseVisible) }, [baseVisible])
   useEffect(() => { imagery.current?.setOpacity(opacity / 100) }, [opacity])
@@ -202,8 +210,18 @@ export function AtlasMap({ scene, onBounds }: Props) {
         <button className="map-pill state-control" onClick={() => move([104.2, 35.8], 4.5)}>全览</button>
       </div>
       <div className="map-tools">
-        <div className="map-controls">
+        <div className="map-controls zoom-controls">
           <button className="state-control" title="放大" aria-label="放大" onClick={() => changeZoom(1)}><Plus size={18} /></button>
+          <input className="map-zoom" type="range" min="3" max="19" step="any" value={zoom}
+            aria-label="地图缩放" aria-valuetext={zoom.toFixed(1) + ' 级'}
+            onChange={event => map.current?.getView().setZoom(Number(event.currentTarget.value))}
+            onKeyDown={event => {
+              const increase = event.key === 'ArrowUp' || event.key === 'ArrowRight'
+              const decrease = event.key === 'ArrowDown' || event.key === 'ArrowLeft'
+              if (!increase && !decrease) return
+              event.preventDefault()
+              changeZoom(increase ? 1 : -1)
+            }} />
           <button className="state-control" title="缩小" aria-label="缩小" onClick={() => changeZoom(-1)}><Minus size={18} /></button>
         </div>
         <div className="map-controls">

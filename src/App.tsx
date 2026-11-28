@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, ExternalLink, Globe2, Satellite, Search } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, ExternalLink, Globe2, Satellite, SlidersHorizontal } from 'lucide-react'
 import { AtlasMap } from './AtlasMap'
-import { catalogs, cloudLabel, itemUrl, loadPage, platformLabel, previewUrl, requestError, sceneKey, searchCursors, usgs, utcToday, type BBox, type Cursor, type Filters, type Scene } from './catalog'
+import { archiveExamples } from './archive'
+import { archiveStart, catalogs, coronaEnd, earthExplorer, cloudLabel, itemUrl, loadPage, platformLabel, previewUrl, requestError, sceneKey, searchCursors, usgs, utcToday, type Cursor, type Filters, type Scene } from './catalog'
+import { isLocalView, sameViewport, viewportLabel, type Viewport } from './viewport'
 
-const initial: Filters = { collection: 'all', start: '2024-10-01', end: '2024-10-31', cloud: 30 }
-
-function sameView(a: BBox, b: BBox) {
-  return a.every((value, index) => Math.abs(value - b[index]) < 0.0001)
+function initialFilters(): Filters {
+  return { collection: 'all', start: archiveStart, end: utcToday(), cloud: 30, order: 'newest' }
 }
 
 function Timeline({ scenes, selected, onSelect, emptyText }: {
@@ -90,29 +90,39 @@ function SceneDetails({ scene }: { scene: Scene }) {
 
 export default function App() {
   const [panelOpen, setPanelOpen] = useState(false)
-  const [filters, setFilters] = useState<Filters>(initial)
-  const [bounds, setBounds] = useState<BBox>()
-  const [searched, setSearched] = useState<{ bounds: BBox; filters: Filters }>()
+  const [filters, setFilters] = useState<Filters>(initialFilters)
+  const [viewport, setViewport] = useState<Viewport>()
   const [scenes, setScenes] = useState<Scene[]>([])
   const [selectedKey, setSelectedKey] = useState<string>()
   const [pending, setPending] = useState(false)
   const [cursors, setCursors] = useState<Cursor[]>([])
   const [errors, setErrors] = useState<string[]>([])
-  const [filterError, setFilterError] = useState('')
   const request = useRef<AbortController>(null)
-  const didStart = useRef(false)
   const selectedRow = useRef<HTMLButtonElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const panelToggle = useRef<HTMLButtonElement>(null)
   const selected = scenes.find(scene => sceneKey(scene) === selectedKey)
-  const dirty = Boolean(searched && bounds && (!sameView(bounds, searched.bounds) ||
-    filters.collection !== searched.filters.collection || filters.start !== searched.filters.start ||
-    filters.end !== searched.filters.end || filters.cloud !== searched.filters.cloud))
-  const onBounds = useCallback((next: BBox) => {
-    setBounds(previous => previous && sameView(previous, next) ? previous : next)
+  const selectedScene = useRef<Scene>(undefined)
+  const lastFilters = useRef<Filters>(undefined)
+
+  useEffect(() => { selectedScene.current = selected }, [selected])
+  const today = utcToday()
+  const validDates = Boolean(filters.start && filters.end && filters.start >= archiveStart &&
+    filters.start <= filters.end && filters.end <= today)
+  const filterError = validDates ? '' : '请输入有效日期，开始日期须早于或等于结束日期。'
+  const localView = Boolean(viewport && isLocalView(viewport))
+  const place = viewport && localView ? viewportLabel(viewport) : ''
+  const minDate = filters.collection === 'sentinel-2-l2a' ? catalogs['sentinel-2-l2a'].minDate : catalogs['landsat-c2-l2'].minDate
+  const archiveInRange = filters.collection === 'all' && validDates && filters.start <= coronaEnd
+  const earlyOnly = validDates && filters.end < minDate
+  const earlyScenes = archiveInRange && viewport && localView ? archiveExamples(filters, viewport.bounds) : []
+  const onViewport = useCallback((next: Viewport) => {
+    setViewport(previous => previous && sameViewport(previous, next) ? previous : next)
   }, [])
 
-  const runSearch = useCallback(async (next: Cursor[], previous: Scene[], initialSelectionBounds?: BBox) => {
+  const runSearch = useCallback(async (
+    next: Cursor[], previous: Scene[], view: Viewport, order: Filters['order'], preserveSelection = false,
+  ) => {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -134,51 +144,49 @@ export default function App() {
       for (const scene of result.value.scenes) if (!merged.has(sceneKey(scene))) merged.set(sceneKey(scene), scene)
       if (result.value.cursor) upcoming.push(result.value.cursor)
     })
-    const ordered = [...merged.values()].sort((a, b) => Date.parse(b.properties.datetime) - Date.parse(a.properties.datetime))
+    const direction = order === 'oldest' ? 1 : -1
+    const ordered = [...merged.values()].sort((a, b) =>
+      direction * (Date.parse(a.properties.datetime) - Date.parse(b.properties.datetime)))
     setScenes(ordered)
     setSelectedKey(key => {
-      if (key && merged.has(key)) return key
-      if (initialSelectionBounds) {
-        const [west, south, east, north] = initialSelectionBounds
-        const x = (west + east) / 2
-        const y = (south + north) / 2
-        const nearCenter = ordered.find(scene => {
-          const box = scene.bbox
-          return box && box[0] < x && box[2] > x && box[1] < y && box[3] > y
-        })
-        if (nearCenter) return sceneKey(nearCenter)
-      }
-      return ordered.length ? sceneKey(ordered[0]) : undefined
+      if (preserveSelection && key && merged.has(key)) return key
+      const { longitude, latitude } = view
+      const nearCenter = ordered.find(scene => {
+        const box = scene.bbox
+        return box && box[0] <= longitude && box[2] >= longitude && box[1] <= latitude && box[3] >= latitude
+      })
+      const preferred = order === 'oldest' ? ordered[0] : (nearCenter ?? ordered[0])
+      return preferred ? sceneKey(preferred) : undefined
     })
     setCursors(upcoming)
     setErrors(messages)
     setPending(false)
   }, [])
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!bounds) return
-    if (!filters.start || !filters.end || filters.start > filters.end || filters.end > utcToday()) {
-      setFilterError('请选择有效的起止日期，结束日期须晚于或等于开始日期。')
+  useEffect(() => {
+    request.current?.abort()
+    setCursors([])
+    setErrors([])
+    const next = viewport && localView && validDates ? searchCursors(filters, viewport.bounds) : []
+    if (!viewport || !next.length) {
+      setPending(false)
+      setScenes([])
+      setSelectedKey(undefined)
       return
     }
-    didStart.current = true
-    setFilterError('')
-    setSearched({ bounds, filters })
-    setScenes([])
-    setSelectedKey(undefined)
-    void runSearch(searchCursors(filters, bounds), [], bounds)
-  }
 
-  useEffect(() => {
-    if (!bounds || didStart.current) return
+    setPending(true)
     const timer = window.setTimeout(() => {
-      didStart.current = true
-      setSearched({ bounds, filters: initial })
-      void runSearch(searchCursors(initial, bounds), [], bounds)
-    }, 180)
+      const active = selectedScene.current
+      const box = active?.bbox
+      const [west, south, east, north] = viewport.bounds
+      const keep = lastFilters.current === filters && active && box &&
+        box[0] <= east && box[1] <= north && box[2] >= west && box[3] >= south
+      lastFilters.current = filters
+      void runSearch(next, keep ? [active] : [], viewport, filters.order, Boolean(keep))
+    }, 550)
     return () => window.clearTimeout(timer)
-  }, [bounds, runSearch])
+  }, [viewport, localView, validDates, filters, runSearch])
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -192,27 +200,27 @@ export default function App() {
     }
   }, [selectedKey, panelOpen])
 
-  const today = utcToday()
-  const minDate = filters.collection === 'sentinel-2-l2a' ? catalogs['sentinel-2-l2a'].minDate : catalogs['landsat-c2-l2'].minDate
-
   return (
     <div className="app">
       <main className="workspace">
         <div className="dock">
           <header className="topbar">
             <div className="brand-symbol" aria-hidden="true"><Globe2 size={21} strokeWidth={1.5} /></div>
-            <h1>中国时光机</h1>
+            <div className="brand-title">
+              <h1>中国时光机</h1>
+              {place && <p>{place}</p>}
+            </div>
             <button className="panel-toggle state-control" ref={panelToggle} aria-expanded={panelOpen} aria-controls="search-panel" onClick={() => setPanelOpen(open => !open)}>
-              <Search size={16} /> 检索 <ChevronDown size={14} />
+              <SlidersHorizontal size={16} /> 影像 <ChevronDown size={14} />
             </button>
           </header>
-          <aside id="search-panel" className="sidebar" aria-label="影像检索" hidden={!panelOpen} onKeyDown={event => {
+          <aside id="search-panel" className="sidebar" aria-label="影像筛选" hidden={!panelOpen} onKeyDown={event => {
             if (event.key !== 'Escape' || event.defaultPrevented) return
             event.preventDefault()
             setPanelOpen(false)
             panelToggle.current?.focus()
           }}>
-            <form className="filters" onSubmit={submit}>
+            <div className="filters">
               <label className="outlined-field">
                 <span className="outlined-field-label">影像档案</span>
                 <select value={filters.collection} onChange={event => {
@@ -226,27 +234,25 @@ export default function App() {
               </label>
               <fieldset>
                 <legend className="date-label">
-                  <span>拍摄日期</span> <span>UTC · {minDate} 起</span>
+                  <span>拍摄日期</span> <span>UTC · 1960 起</span>
                 </legend>
                 <div className="date-fields">
                   <label className="outlined-field">
                     <span className="outlined-field-label">开始日期</span>
-                    <input type="date" min="1982-08-22" max={today} value={filters.start} required
+                    <input type="date" min={archiveStart} max={today} value={filters.start} required
                       aria-invalid={Boolean(filterError)} aria-describedby={filterError ? 'filter-error' : undefined}
                       onInput={event => {
                         const start = event.currentTarget.value
                         setFilters(previous => ({ ...previous, start }))
-                        setFilterError('')
                       }} />
                   </label>
                   <label className="outlined-field">
                     <span className="outlined-field-label">结束日期</span>
-                    <input type="date" min="1982-08-22" max={today} value={filters.end} required
+                    <input type="date" min={archiveStart} max={today} value={filters.end} required
                       aria-invalid={Boolean(filterError)} aria-describedby={filterError ? 'filter-error' : undefined}
                       onInput={event => {
                         const end = event.currentTarget.value
                         setFilters(previous => ({ ...previous, end }))
-                        setFilterError('')
                       }} />
                   </label>
                 </div>
@@ -259,17 +265,40 @@ export default function App() {
                     setFilters(previous => ({ ...previous, cloud }))
                   }} />
               </label>
-              <button className="search-action state-control" type="submit" disabled={!bounds || pending}><Search size={16} /> {pending ? '检索中…' : dirty ? '重新检索' : '检索此视野'}</button>
+              <label className="outlined-field">
+                <span className="outlined-field-label">排序</span>
+                <select value={filters.order} onChange={event => {
+                  const order = event.currentTarget.value as Filters['order']
+                  setFilters(previous => ({ ...previous, order }))
+                }}>
+                  <option value="newest">最新优先</option>
+                  <option value="oldest">最早优先</option>
+                </select>
+              </label>
               {filterError && <p className="error" id="filter-error" role="alert">{filterError}</p>}
-            </form>
+            </div>
+
+            {archiveInRange && <div className="archive">
+              <a href={earthExplorer} target="_blank" rel="noreferrer">1960–1972 解密影像档案 <ExternalLink size={12} /></a>
+              {earlyScenes.length > 0 && <ul aria-label="当前视野的解密影像样景">
+                {earlyScenes.map(example => <li key={example.href}>
+                  <a href={example.href} target="_blank" rel="noreferrer">
+                    <time dateTime={example.date}>{example.date}</time> {example.place} <ExternalLink size={12} />
+                  </a>
+                </li>)}
+              </ul>}
+              {filters.end < minDate && <p>官方档案可在 EarthExplorer 的 Declass 1 中浏览。样景链接在外部地图打开。</p>}
+            </div>}
 
             <section className="result-panel" aria-label="检索结果" aria-busy={pending}>
               {pending && <div className="search-progress" aria-hidden="true" />}
-              <div className="result-heading"><h2>影像 <span>{scenes.length} 景</span></h2><a href={usgs} target="_blank" rel="noreferrer">USGS <ExternalLink size={12} /></a></div>
+              <div className="result-heading"><h2>{place || '影像'} <span>{pending ? '更新中' : scenes.length + ' 景'}</span></h2><a href={usgs} target="_blank" rel="noreferrer">USGS <ExternalLink size={12} /></a></div>
               <div className="results" ref={results}>
                 {errors.length > 0 && <div className="error" role="alert">{errors.map(error => <p key={error}>{error}</p>)}</div>}
-                {pending && !scenes.length && <p className="empty" role="status">检索中…</p>}
-                {!pending && !scenes.length && !errors.length && searched && <p className="empty">没有符合条件的影像。</p>}
+                {pending && !scenes.length && <p className="empty" role="status">正在自动查找影像…</p>}
+                {!pending && !scenes.length && !errors.length && validDates && <p className="empty">
+                  {!localView ? '放大到城市附近，自动查找影像。' : earlyOnly ? '该时段无站内瓦片。' : '没有符合条件的影像。'}
+                </p>}
                 {scenes.map(scene => {
                   const key = sceneKey(scene)
                   return (
@@ -281,7 +310,9 @@ export default function App() {
                   )
                 })}
                 {pending && scenes.length > 0 && <p className="empty" role="status">加载中…</p>}
-                {cursors.length > 0 && <button className="more state-control" onClick={() => void runSearch(cursors, scenes, searched?.bounds)}>{errors.length ? '重试 / 继续加载' : '加载更多影像'}</button>}
+                {viewport && cursors.length > 0 && <button className="more state-control" onClick={() =>
+                  void runSearch(cursors, scenes, viewport, filters.order, true)
+                }>{errors.length ? '重试 / 继续加载' : '加载更多影像'}</button>}
               </div>
             </section>
             {selected && <SceneDetails scene={selected} />}
@@ -289,9 +320,10 @@ export default function App() {
         </div>
 
         <section className="map-shell" aria-label="历史地图与时间轴">
-          <AtlasMap scene={selected} onBounds={onBounds} />
+          <AtlasMap scene={selected} onViewport={onViewport} />
           <Timeline scenes={scenes} selected={selected} onSelect={scene => setSelectedKey(sceneKey(scene))}
-            emptyText={pending || !searched ? '检索中…' : errors.length ? '检索失败，请重试' : '暂无拍摄日期'} />
+            emptyText={pending || !viewport ? '正在查找影像…' : !validDates ? '请选择有效日期' :
+              !localView ? '放大地图以查看影像' : errors.length ? '查找失败，请重试' : '暂无拍摄日期'} />
         </section>
       </main>
     </div>

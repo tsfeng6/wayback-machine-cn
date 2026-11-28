@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-访问终端显示的本地地址。打开「检索」，选择影像档案、UTC 拍摄日期和整景云量，再检索当前地图视野。点击影像行或时间轴日期切换影像，展开「当前影像」查看元数据。相同日期可能有多景，时间轴选择该日列表中的第一景。地图上的定位按钮可查看整景范围。初次打开会查询北京 2024 年 10 月的样例，之后移动地图或改动筛选条件可重新检索。
+访问终端显示的本地地址。地图停稳后自动按当前视野查询，界面以距离地图中心最近的已知城镇作为区域提示。可用滚轮、双指手势、正负按钮或右侧滑杆缩放。打开「影像」调整档案、UTC 日期、整景云量和排序，条件修改后会自动更新。默认范围为 1960 年至今，选「最早优先」可直接查询现场最早的可用瓦片。点击影像行或时间轴日期切换影像，展开「当前影像」查看元数据。全国全览用于导航，放大至城市或区域尺度后开始查询。
 
 ```bash
 npm run build
@@ -40,3 +40,11 @@ npm run preview
 - **MVP 范围**。站点覆盖两个目录中有数据的中国视野，按景浏览可用的 Level-2 真彩色产品。地点与日期的可用性以目录和瓦片服务为准。底图和瓦片依赖第三方服务。Pages 工作流已配置，远端部署尚未运行。
 
 本地浏览器已验证仓库子路径加载、日期和整景云量检索、Landsat 与 Sentinel-2 切换、影像元数据、时间轴与分页。北京 1984–1985 年浏览器样例从首批 24 景加载到 48 景。
+
+## 城市识别和 1960 年档案
+
+城镇名称来自 [Natural Earth 公共领域地点数据](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/)，以地图中心附近的地点提示位置。数据库未收录的小地名显示「当前区域」，影像仍按实际视野检索。
+
+[USGS Declassified Satellite Imagery 1](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-declassified-data-declassified-satellite-imagery-1?qt-science_center_objects=0) 涵盖 1960–1972 年 CORONA 等解密档案。该集合使用的是 [EarthExplorer](https://earthexplorer.usgs.gov/) 中的 Declass 1 目录，本页单独提供入口。NASA CMR 的两个 CORONA 集合记录存在，抽测公开粒度检索均为零，未验证到可直接用于中国地图叠加的 1960 年公开瓦片。日期下限用于筛选和衔接档案，不代表各城市自 1960 年有可用瓦片。站内两类可叠加数据的实际起点仍取决于目录和视野。
+
+「解密影像档案」中的少量区域样景来自 [SpaceFromSpace 公开地图索引](https://spacefromspace.com/declassified-map-search/)，例如 1961-12-12 罗布泊和 1967-09-20 北京。按日期和视野自动匹配，点击后在来源网站查看。
