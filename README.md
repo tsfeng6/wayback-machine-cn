@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-访问终端显示的本地地址。地图停稳后自动按当前视野查询，界面以距离地图中心最近的已知城镇作为区域提示。可用滚轮、双指手势、正负按钮或右侧滑杆缩放。打开「影像」调整档案、UTC 日期、整景云量和排序，条件修改后会自动更新。默认范围为 1960 年至今，选「最早优先」可直接查询现场最早的可用瓦片。点击影像行或时间轴日期切换影像，展开「当前影像」查看元数据。全国全览用于导航，放大至城市或区域尺度后开始查询。
+访问终端显示的本地地址。地图停稳后自动按当前视野查询，界面以距离地图中心最近的已知城镇作为区域提示。可用滚轮、双指手势、正负按钮或右侧滑杆缩放。在底部时间轴选择年份和季节，或打开「影像」调整档案和整景云量。每年提供夏季（6–8 月）和冬季（当年 12 月至次年 2 月）两个入口。每季最多显示一景，优先覆盖地图中心、云量较少的候选，旁边标注实际拍摄日期。展开「当前影像」查看元数据。全国全览用于导航，放大至城市或区域尺度后开始查询。
 
 ```bash
 npm run build
@@ -35,7 +35,7 @@ npm run preview
 | USGS LandsatLook | `landsat-c2l2-sr` 元数据起始 1982-08-22 | 北京 2024 年查询返回 STAC 记录，但允许的跨域来源与 GitHub Pages 不匹配。抽测的 COG 地址返回 HTML，不是 TIFF Range 响应。站内提供官方 LandsatLook 入口。 |
 
 - **跨域与读取**。使用 GitHub Pages 来源请求头测试了 Planetary Computer 的 STAC、TileJSON 和实际瓦片，抽样响应包含 `Access-Control-Allow-Origin: *`。Landsat 的未签名样本 COG 返回 409。两类影像各抽测一个资产，匿名 SAS 签名后，范围请求返回 206 和 1024 字节。应用直接使用公开渲染瓦片，COG 签名只是可行性验证。[Planetary Computer 文档](https://planetarycomputer.microsoft.com/docs/) · [SAS 访问说明](https://planetarycomputer.microsoft.com/docs/concepts/sas/) · [USGS STAC 说明](https://www.usgs.gov/landsat-missions/spatiotemporal-asset-catalog-stac)
-- **检索边界**。Planetary Computer 的两个集合分开查询。站点分别发送视野边界、含首尾日期的 UTC 区间和云量条件，每个集合按上游分页读取并合并排序。云量低于「不限」时，前端用元数据中的原始数值再次检查阈值。云量描述整景。时间轴反映已加载的拍摄日期。
+- **检索边界**。Planetary Computer 的两个集合分开查询。站点分别发送视野边界、含首尾日期的 UTC 区间和云量条件，每个集合先读取一页候选，必要时补查下一页。云量低于「不限」时，前端用元数据中的原始数值再次检查阈值。云量描述整景。时间轴每次只查询所选季节，不用其他季节影像填补空档。
 - **署名与许可**。Landsat 数据由 USGS 提供，USGS 确认其 Landsat 数据属公开领域。Sentinel-2 依据 Copernicus 开放数据许可使用，地图会显示处理后影像的来源及拍摄年份。OpenStreetMap 作为定位底图，保留贡献者署名。匿名服务可能限流，发布后的容量和中国各地网络连通性需另行验证。[USGS Landsat 数据许可](https://www.usgs.gov/faqs/are-landsat-data-cloud-still-considered-be-within-public-domain) · [Copernicus 许可](https://ewds.climate.copernicus.eu/licences/ec-sentinel) · [OSM 瓦片使用政策](https://operations.osmfoundation.org/policies/tiles/)
 - **MVP 范围**。按景浏览中国及周边区域可匹配的 Level-2 与早期 MSS 影像。实际覆盖以场景目录和资产服务为准。底图和影像依赖第三方服务。
 
@@ -45,7 +45,7 @@ npm run preview
 
 城镇名称来自 [Natural Earth 公共领域地点数据](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/)，以地图中心附近的地点提示位置。数据库未收录的小地名显示「当前区域」，影像仍按实际视野检索。
 
-[USGS Declassified Satellite Imagery 1](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-declassified-data-declassified-satellite-imagery-1?qt-science_center_objects=0) 涵盖 1960–1972 年 CORONA 等解密档案。该集合使用的是 [EarthExplorer](https://earthexplorer.usgs.gov/) 中的 Declass 1 目录，本页单独提供入口。NASA CMR 的两个 CORONA 集合记录存在，抽测公开粒度检索均为零，未验证到可直接用于中国地图叠加的 1960 年公开瓦片。日期下限用于筛选和衔接档案，不代表各城市自 1960 年有可用瓦片。站内可叠加数据的实际起点取决于目录和视野。
+[USGS Declassified Satellite Imagery 1](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-declassified-data-declassified-satellite-imagery-1?qt-science_center_objects=0) 涵盖 1960–1972 年 CORONA 等解密档案。该集合使用的是 [EarthExplorer](https://earthexplorer.usgs.gov/) 中的 Declass 1 目录，本页单独提供入口。NASA CMR 的两个 CORONA 集合记录存在，抽测公开粒度检索均为零，未验证到可直接用于中国地图叠加的 1960 年公开瓦片。年份可从 1960 年选择，站内 Landsat 影像最早始于 1972 年。早于该时段的已知样景可在外部档案查看。站内可叠加数据的实际起点取决于目录和视野。
 
 「解密影像档案」中的少量区域样景来自 [SpaceFromSpace 公开地图索引](https://spacefromspace.com/declassified-map-search/)，例如 1961-12-12 罗布泊和 1967-09-20 北京。按日期和视野自动匹配，点击后在来源网站查看。
 

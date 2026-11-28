@@ -127,10 +127,6 @@ export async function loadPage(cursor: Cursor, signal: AbortSignal): Promise<{ s
   }
 }
 
-export function sceneKey(scene: Scene) {
-  return scene.collection + '/' + scene.id
-}
-
 export function itemUrl(scene: Scene) {
   if (isMssCollection(scene.collection)) return scene.mssMetadataId ? usgsStac + encodeURIComponent(scene.mssMetadataId) : earthExplorer
   return stac + '/collections/' + scene.collection + '/items/' + encodeURIComponent(scene.id)

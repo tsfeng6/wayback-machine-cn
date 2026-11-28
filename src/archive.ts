@@ -10,7 +10,7 @@ const examples: ArchiveExample[] = [
   { place: '北京', date: '1967-09-20', bounds: [114.517, 39.679, 117.479, 40.282], path: 'beijing-china-19670920-ds1101-1069df096' },
 ]
 
-export function archiveExamples(filters: Filters, [west, south, east, north]: BBox) {
+export function archiveExamples(filters: Pick<Filters, 'start' | 'end'>, [west, south, east, north]: BBox) {
   return examples.filter(({ date, bounds: [left, bottom, right, top] }) =>
     date >= filters.start && date <= filters.end &&
     left <= east && right >= west && bottom <= north && top >= south,
